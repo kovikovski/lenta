@@ -1,0 +1,58 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: 1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          arch: win64_msvc2022_64
+          modules: qtmultimedia qtshadertools
+          cache: true
+      - name: Сборка
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          cmake --build build --config Release --parallel
+      - name: Библиотеки
+        run: |
+          mkdir dist
+          Copy-Item build/bin/Release/Lenta.exe dist/
+          windeployqt --release --qmldir qml --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler dist/Lenta.exe
+          $crt = Get-ChildItem "C:/Program Files/Microsoft Visual Studio/2022/*/VC/Redist/MSVC/14.*/x64/Microsoft.VC143.CRT" | Sort-Object FullName | Select-Object -Last 1
+          Copy-Item "$crt/*.dll" dist/
+          mkdir dist/licenses; Copy-Item fonts/OFL-*.txt, THIRD-PARTY.md dist/licenses/
+          "{0:N0} МБ" -f ((Get-ChildItem dist -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+      - name: Установщик
+        run: |
+          $iscc = "C:/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $v = (Select-String -Path CMakeLists.txt -Pattern 'project\(Lenta VERSION ([\d.]+)').Matches.Groups[1].Value
+          & $iscc /Qp "/DVersion=$v" installer/lenta.iss
+          Get-Item out/Lenta-Setup.exe | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        with: { name: Lenta-Setup, path: out/Lenta-Setup.exe }
+      - name: Виртуальный кабель для проверки
+        uses: LABSN/sound-ci-helpers@v1
+      - name: Проверка установленной программы
+        run: ./tests/windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: check, path: check }
+      - name: Релиз
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create $env:GITHUB_REF_NAME out/Lenta-Setup.exe --title "Лента $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file docs/release.md
