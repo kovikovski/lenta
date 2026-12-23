@@ -1,5 +1,9 @@
 ﻿# Ставит Lenta-Setup.exe как обычный человек и проверяет установленное: окно, музыку, саундпад, голос
 $ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+# на сервере запись с микрофона запрещена, у людей по умолчанию разрешена
+$store = "Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+foreach ($k in "HKCU:\$store", "HKCU:\$store\NonPackaged", "HKLM:\$store\NonPackaged") { New-Item $k -Force | Out-Null; Set-ItemProperty $k Value Allow }
 pip install -q pillow lameenc numpy sounddevice
 $root = (Get-Location).Path; $check = "$root/check"; New-Item -ItemType Directory -Force $check | Out-Null
 $setup = Start-Process out/Lenta-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /LOG=$check/setup.log" -Wait -PassThru
@@ -26,6 +30,9 @@ function Play($name, $data, $music, $size, $steps, $listen) {
   if (Select-String -Path "$check/$name.log" -Pattern 'TypeError|ReferenceError|is not installed|нет шрифта' -Quiet) { throw "${name}: ошибки интерфейса" }
 }
 Write-Host "== окно, музыка и звук саундпада"
+# других колонок тут нет, поэтому «громкость тебе» на нуле: услышать можно только то, что ушло друзьям
+New-Item -ItemType Directory -Force "$check/d1" | Out-Null
+Set-Content "$check/d1/pad.json" '{"mine":0,"theirs":1}' -Encoding utf8NoBOM
 Play sound d1 "$check/demo/music" 1600x900 "wait:7000 pad:2 wait:5000 track:2 wait:3000 pad:ears snap:player page:pad wait:900 snap:pad pad:say" @("sound", "330", "14")
 if (-not (Select-String -Path "$check/sound.log" -Pattern 'BARS 64 max 0\.[1-9]|BARS 64 max 1' -Quiet)) { throw "визуализатор не слышит музыку" }
 Write-Host "== голос через плеер"

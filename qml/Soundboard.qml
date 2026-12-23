@@ -20,6 +20,9 @@ Item {
     property bool ready: false
     readonly property bool onAir: live
     Mic { id: mic; on: root.wanted }
+    readonly property alias ears: mic.ears
+    readonly property alias astray: mic.astray
+    readonly property alias denied: mic.denied
     function report() { return "кабель " + cable + ", микрофон «" + micName + "», уровень " + mic.level.toFixed(4) }
 
     signal browse                    // открыть окно выбора файлов
@@ -63,7 +66,6 @@ Item {
         if (echo.playbackState === MediaPlayer.PlayingState && Math.abs(echo.position - player.position) > 350) echo.position = player.position
     }
 
-    MediaDevices { id: devices }
     Timer { id: later; interval: 400; onTriggered: root.save() }
     Timer { interval: 1500; repeat: true; running: root.onAir && root.music; onTriggered: root.align() }
     Connections {
@@ -73,7 +75,7 @@ Item {
     }
     MediaPlayer {
         id: echo
-        audioOutput: AudioOutput { device: root.live ? mic.output : devices.defaultAudioOutput; volume: root.onAir ? root.theirs * root.theirs : 0 }
+        audioOutput: AudioOutput { device: root.live ? mic.output : mic.ears; volume: root.onAir ? root.theirs * root.theirs : 0 }
         onMediaStatusChanged: if (mediaStatus === MediaPlayer.LoadedMedia) Qt.callLater(root.follow)
     }
 
@@ -97,12 +99,12 @@ Item {
             function stop() { here.stop(); there.stop() }
             property MediaPlayer here: MediaPlayer {
                 source: root.app.url(voice.modelData.file)
-                audioOutput: AudioOutput { volume: root.mine * root.mine }
+                audioOutput: AudioOutput { device: mic.ears; volume: root.mine * root.mine }
             }
             property MediaPlayer there: MediaPlayer {
                 source: root.app.url(voice.loud || voice.modelData.file)
                 audioOutput: AudioOutput {
-                    device: root.live ? mic.output : devices.defaultAudioOutput
+                    device: root.live ? mic.output : mic.ears
                     volume: root.onAir ? root.theirs * root.theirs : 0
                 }
             }

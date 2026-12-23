@@ -235,7 +235,7 @@ Item {
 
     MediaPlayer {
         id: player
-        audioOutput: AudioOutput { volume: app.volume * app.volume }
+        audioOutput: AudioOutput { device: board.ears; volume: app.volume * app.volume }
         onMediaStatusChanged: {
             if (mediaStatus === MediaPlayer.EndOfMedia) {
                 if (app.repeatOne) { position = 0; play() }

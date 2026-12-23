@@ -108,7 +108,9 @@ Item {
         Note {
             width: parent.width; topPadding: 6 * root.u
             text: root.pad.trouble || (!root.pad.cable ? "Чтобы звуки слышали в Discord, нужен бесплатный VB-CABLE. Поставь его и перезагрузи компьютер."
+                : root.pad.astray ? "Windows выводит звук в кабель вместо наушников. Открой параметры звука и выбери для вывода свои наушники или колонки."
                 : !root.pad.live ? "Включи, чтобы звуки слышали в Discord и играх."
+                : root.pad.denied ? "Микрофон не открылся. Разреши его: Параметры - Конфиденциальность - Микрофон."
                 : !root.pad.micName ? "Обычный микрофон не найден: друзья услышат звуки, но не голос."
                 : "В Discord выбери микрофон «CABLE Output» и профиль Studio. Голос идёт туда же с «" + root.pad.micName + "».")
             color: root.pad.trouble ? root.app.key : root.app.soft

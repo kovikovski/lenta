@@ -8,12 +8,16 @@ def device(name, kind):
     for i, d in enumerate(sd.query_devices()):
         if d["hostapi"] == wasapi and d["name"].startswith(name) and d[f"max_{kind}_channels"]: return i, int(d["default_samplerate"]), d[f"max_{kind}_channels"]
     sys.exit(f"нет устройства {name}: {[d['name'] for d in sd.query_devices()]}")
+def cable():
+    for i, d in enumerate(sd.query_devices()):
+        if d["hostapi"] == wasapi and d["max_output_channels"] and "VB-Audio" in d["name"] and "16 Ch" not in d["name"]: return i, int(d["default_samplerate"]), d["max_output_channels"]
+    sys.exit("нет входа кабеля")
 mic, rate, ch = device("CABLE Output", "input")
 seconds = float(sys.argv[3]) if sys.argv[1] == "sound" else 6
 rec = sd.InputStream(device=mic, samplerate=rate, channels=min(2, ch)); parts = []
 rec.start()
 if sys.argv[1] == "voice":
-    out, orate, och = device("CABLE Input", "output")
+    out, orate, och = cable()
     t = np.arange(int(orate * .8)) / orate
     tone = np.repeat((.25 * np.sin(2 * np.pi * 500 * t))[:, None], min(2, och), 1).astype("float32")
     with sd.OutputStream(device=out, samplerate=orate, channels=min(2, och)) as s:

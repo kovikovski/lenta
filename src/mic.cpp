@@ -85,7 +85,9 @@ public:
         m_source->setBufferSize(from.bytesForDuration(40000));
         m_sink->setBufferSize(to.bytesForDuration(60000));
         QIODevice *io = m_source->start();
-        if (!io) { qWarning("микрофон не открылся: %d", int(m_source->error())); return stop(); }
+        const bool denied = !io || m_source->error() != QAudio::NoError;
+        QMetaObject::invokeMethod(m_mic, [m = m_mic, denied] { if (m->m_denied != denied) { m->m_denied = denied; emit m->changed(); } }, Qt::QueuedConnection);
+        if (denied) { qWarning("микрофон не открылся: %d", int(m_source->error())); return stop(); }
         connect(io, &QIODevice::readyRead, this, [=, this] {
             const QByteArray raw = io->readAll();
             const int frame = from.bytesPerFrame(), sample = from.bytesPerSample(), channels = std::min(2, from.channelCount());
@@ -138,8 +140,17 @@ Mic::~Mic() {
 
 void Mic::look() {
     QAudioDevice in, out;
-    for (const QAudioDevice &d : QMediaDevices::audioOutputs())
-        if (d.description().startsWith("CABLE Input", Qt::CaseInsensitive) || d.description() == "LentaPad") { out = d; break; }
+    // вход кабеля Windows называет по-разному: «CABLE Input» или «Speakers (VB-Audio Virtual Cable)»
+    const QList<QAudioDevice> outs = QMediaDevices::audioOutputs();
+    for (const QAudioDevice &d : outs) {
+        const QString n = d.description();
+        if (!isCable(d) || n.contains("16 Ch", Qt::CaseInsensitive)) continue;
+        if (out.isNull() || n.startsWith("CABLE Input", Qt::CaseInsensitive)) out = d;
+    }
+    QAudioDevice ears = QMediaDevices::defaultAudioOutput();
+    const bool astray = !ears.isNull() && isCable(ears);
+    if (astray)
+        for (const QAudioDevice &d : outs) if (!isCable(d)) { ears = d; break; }
     // выход кабеля микрофоном не берём никогда: получилось бы кольцо
     const QString forced = qEnvironmentVariable("LENTA_TEST_MIC");
     const QAudioDevice usual = QMediaDevices::defaultAudioInput();
@@ -147,11 +158,14 @@ void Mic::look() {
         for (const QAudioDevice &d : QMediaDevices::audioInputs()) if (d.description().startsWith(forced)) in = d;
     } else if (!usual.isNull() && !isCable(usual)) in = usual;
     else for (const QAudioDevice &d : QMediaDevices::audioInputs()) if (!isCable(d) && d.mode() == QAudioDevice::Input) { in = d; break; }
-    if (in == m_in && out == m_out) return;
+    const bool moved = in != m_in || out != m_out;
+    if (!moved && ears == m_ears && astray == m_astray) return;
     m_in = in;
     m_out = out;
+    m_ears = ears;
+    m_astray = astray;
     emit changed();
-    restart();
+    if (moved) restart();
 }
 
 void Mic::setOn(bool on) {
